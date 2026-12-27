@@ -78,6 +78,11 @@ If the game looks wrong, also try with **Fast graphics** off and tell us whether
 **Metal Gear Solid 3: Snake Eater** is next. It shares its graphics code with MGS2, so every bug you
 report here helps it too. **Peace Walker** from disc 2 follows. There are no dates yet.
 
+## More native ports
+
+Looking for more games that run natively on Android handhelds? See [Recompa](https://recompa.app/), a free and
+open source launcher and catalog of ports. This project is not in its catalog yet.
+
 ## Credits
 
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) by Tom Clay, built on the work of the
