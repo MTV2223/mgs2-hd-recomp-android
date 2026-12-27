@@ -32,7 +32,7 @@ final class RadarView extends View {
     super(context);
     wall.setStyle(Paint.Style.STROKE);
     wall.setStrokeJoin(Paint.Join.MITER);
-    wall.setColor(0x734F9BE8);
+    wall.setColor(0x66000000 | Look.SIGNAL & 0xFFFFFF);
     look.setDuration(5200);
     look.setRepeatMode(ValueAnimator.REVERSE);
     look.setRepeatCount(ValueAnimator.INFINITE);
@@ -64,8 +64,9 @@ final class RadarView extends View {
       }
     }
     wall.setStrokeWidth(Math.max(1, unit * 0.45f));
+    int color = Look.SIGNAL & 0xFFFFFF;
     cone.setShader(new RadialGradient(GUARD_X * unit, GUARD_Y * unit, REACH * unit,
-        new int[] {0xE663B3FF, 0x6B63B3FF, 0x1463B3FF}, null, Shader.TileMode.CLAMP));
+        new int[] {0xE6000000 | color, 0x6B000000 | color, 0x14000000 | color}, null, Shader.TileMode.CLAMP));
   }
 
   @Override

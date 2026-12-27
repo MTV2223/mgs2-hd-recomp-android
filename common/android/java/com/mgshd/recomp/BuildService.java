@@ -20,13 +20,14 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 
 /** Builds the game once from the player's disc, also while the app is not on the screen. */
 public class BuildService extends Service {
   /** What the start screen shows. Only used on the main thread. */
   static final class State {
     boolean building;
+    /** Whether only the last step is left. */
+    boolean update;
     float done;
     String step = "";
     /** Why the last build ended, or null. */
@@ -51,12 +52,22 @@ public class BuildService extends Service {
   }
 
   static boolean isIncluded(Context context) {
-    return new File(context.getApplicationInfo().nativeLibraryDir, "libmgs2.so").isFile();
+    return new File(context.getApplicationInfo().nativeLibraryDir,
+        "lib" + Game.of(context).id + ".so").isFile();
   }
 
-  /** The built game. Another version of the app needs a new one. */
+  /** Whether the compiled game is there from an earlier version, so that finishing takes seconds. */
+  static boolean isUpdate(Context context) {
+    return !isReady(context) && parts(context).isDirectory();
+  }
+
+  private static File parts(Context context) {
+    return new File(context.getFilesDir(), "parts/" + Game.of(context).parts);
+  }
+
+  /** The built game. Another version of the app needs to link a new one. */
   static File library(Context context) {
-    return new File(folder(context), "libmgs2.so");
+    return new File(folder(context), "lib" + Game.of(context).id + ".so");
   }
 
   private static File folder(Context context) {
@@ -83,6 +94,9 @@ public class BuildService extends Service {
     NotificationManager manager = getSystemService(NotificationManager.class);
     manager.createNotificationChannel(new NotificationChannel(
         "build", "Building the game", NotificationManager.IMPORTANCE_LOW));
+    if (!STATE.building) {
+      STATE.update = isUpdate(this);
+    }
     startForeground(NOTIFICATION, notification("Starting", 0));
     if (STATE.building) {
       return START_NOT_STICKY;
@@ -94,7 +108,7 @@ public class BuildService extends Service {
     STATE.began = System.currentTimeMillis();
     changed();
     awake = getSystemService(PowerManager.class)
-        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mgs2:build");
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "recomp:build");
     awake.acquire(2 * 60 * 60 * 1000L);
     Uri disc = Uri.parse(Options.of(this).getString(Options.DISC, ""));
     new Thread(() -> work(disc), "Build").start();
@@ -105,7 +119,7 @@ public class BuildService extends Service {
     String error = null;
     long began = System.currentTimeMillis();
     try {
-      File work = new File(getFilesDir(), "building-" + Logs.version(this));
+      File work = new File(getFilesDir(), "building-" + Game.of(this).parts);
       File[] all = getFilesDir().listFiles();
       for (File old : all == null ? new File[0] : all) {
         if (old.getName().startsWith("building-") && !old.equals(work)) {
@@ -113,7 +127,13 @@ public class BuildService extends Service {
         }
       }
       long free = new StatFs(getFilesDir().getPath()).getAvailableBytes() >> 20;
-      if (free < 1200 && !work.exists()) {
+      boolean update = isUpdate(this);
+      if (update && free < 250) {
+        throw new GameBuilder.BuildException(
+            "The update needs 250 MB of free space in the device's own storage. There are " + free
+                + " MB.");
+      }
+      if (!update && free < 1200 && !work.exists()) {
         throw new GameBuilder.BuildException(
             "Building needs 1.2 GB of free space in the device's own storage. There are "
                 + free + " MB.");
@@ -124,13 +144,18 @@ public class BuildService extends Service {
       int jobs = (int) Math.max(1, Math.min(Runtime.getRuntime().availableProcessors(),
           (memory.availMem - memory.threshold) / (350L << 20)));
       log(this).delete();
-      GameBuilder made = new GameBuilder(new File(getApplicationInfo().nativeLibraryDir), work,
-          log(this), jobs, this::progress);
+      GameBuilder made = new GameBuilder(Game.of(this).recipe,
+          new File(getApplicationInfo().nativeLibraryDir), work, parts(this), log(this), jobs,
+          this::progress);
       MAIN.post(() -> builder = made);
-      try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(disc, "r");
-          FileInputStream image = new FileInputStream(file.getFileDescriptor());
-          InputStream kit = getAssets().open("kit.zip")) {
-        made.build(image.getChannel(), kit, library(this));
+      GameBuilder.Kit kit = () -> getAssets().open("kit.zip");
+      if (update) {
+        made.build(null, kit, folder(this));
+      } else {
+        try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(disc, "r");
+            FileInputStream image = new FileInputStream(file.getFileDescriptor())) {
+          made.build(image.getChannel(), kit, folder(this));
+        }
       }
       // Builds of older versions.
       File[] games = new File(getFilesDir(), "game").listFiles();
@@ -139,8 +164,14 @@ public class BuildService extends Service {
           GameBuilder.delete(game);
         }
       }
-      String note = "Built in " + (System.currentTimeMillis() - began) / 1000 + " s with " + jobs
-          + " jobs, " + (memory.availMem >> 20) + " MB of memory free\n";
+      File[] kept = new File(getFilesDir(), "parts").listFiles();
+      for (File old : kept == null ? new File[0] : kept) {
+        if (!old.equals(parts(this))) {
+          GameBuilder.delete(old);
+        }
+      }
+      String note = (update ? "Updated in " : "Built in ")
+          + (System.currentTimeMillis() - began) / 1000 + " s with " + jobs + " jobs, " + (memory.availMem >> 20) + " MB of memory free\n";
       java.nio.file.Files.write(log(this).toPath(), note.getBytes());
     } catch (InterruptedException e) {
       error = "The build was stopped. It continues from there the next time.";
@@ -149,7 +180,7 @@ public class BuildService extends Service {
     } catch (SecurityException | java.io.FileNotFoundException e) {
       error = "The disc image can't be opened. Choose it again.";
     } catch (Exception e) {
-      Log.e("MGS2", "The build failed", e);
+      Log.e("Recomp", "The build failed", e);
       error = "The build failed. " + e.getMessage();
       try {
         java.io.StringWriter trace = new java.io.StringWriter();
@@ -199,7 +230,7 @@ public class BuildService extends Service {
         new Intent(this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE);
     return new Notification.Builder(this, "build").setSmallIcon(android.R.drawable.stat_sys_download)
-        .setContentTitle("Building MGS2 for this device").setContentText(step)
+        .setContentTitle((STATE.update ? "Updating " : "Building ") + Game.of(this).title + " for this device").setContentText(step)
         .setProgress(100, percent, false).setOngoing(true).setContentIntent(open).build();
   }
 }

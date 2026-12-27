@@ -212,10 +212,10 @@ index a0b697b..52e8b1a 100644
   *
 diff --git a/src/gpu/xenos/draw_visibility.cpp b/src/gpu/xenos/draw_visibility.cpp
 new file mode 100644
-index 0000000..47c70e9
+index 0000000..2fc95e4
 --- /dev/null
 +++ b/src/gpu/xenos/draw_visibility.cpp
-@@ -0,0 +1,1013 @@
+@@ -0,0 +1,1111 @@
 +#include "gpu/xenos/draw_visibility.h"
 +
 +#include <algorithm>
@@ -234,6 +234,57 @@ index 0000000..47c70e9
 +#include "xenos/physical_memory.h"
 +
 +namespace rex::gpu {
++namespace {
++
++u32 GetFormatDwords(xenos::VertexFormat format) {
++  switch (format) {
++    case xenos::VertexFormat::k_8_8_8_8:
++    case xenos::VertexFormat::k_16_16:
++    case xenos::VertexFormat::k_16_16_FLOAT:
++      return 1;
++    case xenos::VertexFormat::k_16_16_16_16:
++    case xenos::VertexFormat::k_16_16_16_16_FLOAT:
++      return 2;
++    default:
++      return xenos::GetVertexFormatComponentCount(format);
++  }
++}
++
++/** The dword of a component, and its value from that dword in host byte order. */
++u32 GetComponentDword(xenos::VertexFormat format, u32 component) {
++  switch (format) {
++    case xenos::VertexFormat::k_8_8_8_8:
++      return 0;
++    case xenos::VertexFormat::k_16_16:
++    case xenos::VertexFormat::k_16_16_FLOAT:
++    case xenos::VertexFormat::k_16_16_16_16:
++    case xenos::VertexFormat::k_16_16_16_16_FLOAT:
++      return component >> 1;
++    default:
++      return component;
++  }
++}
++
++f32 DecodeComponent(xenos::VertexFormat format, bool is_signed, u32 component, u32 data) {
++  switch (format) {
++    case xenos::VertexFormat::k_8_8_8_8: {
++      const u8 bits = static_cast<u8>(data >> (component * 8));
++      return is_signed ? static_cast<f32>(static_cast<i8>(bits)) : static_cast<f32>(bits);
++    }
++    case xenos::VertexFormat::k_16_16:
++    case xenos::VertexFormat::k_16_16_16_16: {
++      const u16 bits = static_cast<u16>(data >> ((component & 1) * 16));
++      return is_signed ? static_cast<f32>(static_cast<i16>(bits)) : static_cast<f32>(bits);
++    }
++    case xenos::VertexFormat::k_16_16_FLOAT:
++    case xenos::VertexFormat::k_16_16_16_16_FLOAT:
++      return xenos::HalfToFloat(static_cast<u16>(data >> ((component & 1) * 16)), true);
++    default:
++      return std::bit_cast<f32>(data);
++  }
++}
++
++}  // namespace
 +
 +bool DrawVisibility::Build(const Shader& shader, Program& program) {
 +  using namespace xenos::ucode;
@@ -367,6 +418,9 @@ index 0000000..47c70e9
 +
 +  VertexFetchInstruction full_fetch = {};
 +  bool full_fetch_valid = false;
++  // The index that the shader has calculated, kNoNode if it is the one of the vertex.
++  u32 full_fetch_index = kNoNode;
++  std::map<std::array<u32, 7>, u32> fetch_nodes;
 +
 +  for (u32 cf_index = 0; cf_index < 512; ++cf_index) {
 +    const u32* cf_pair = &ucode[size_t{3} * (cf_index >> 1)];
@@ -397,8 +451,15 @@ index 0000000..47c70e9
 +        const VertexFetchInstruction& instr = fetch.GetVertexFetch();
 +        if (!instr.IsMiniFetch()) {
 +          full_fetch = instr;
-+          full_fetch_valid = !instr.IsSrcRelative() && instr.GetSrcSwizzle() < 4 &&
-+                             registers[instr.GetSrcReg()][instr.GetSrcSwizzle()] == kIndexNode;
++          const u32 index = !instr.IsSrcRelative() && instr.GetSrcSwizzle() < 4
++                                ? registers[instr.GetSrcReg()][instr.GetSrcSwizzle()]
++                                : kNoNode;
++          full_fetch_valid = index != kNoNode;
++          full_fetch_index = kNoNode;
++          if (usable(index)) {
++            const u32 rounded = instr.IsIndexRounded() ? sum(index, literal(0.5f)) : index;
++            full_fetch_index = add_general(Node::Op::kFloor, rounded, rounded);
++          }
 +        }
 +        const xenos::VertexFormat format = xenos::GetVertexFormatReadAs(instr.GetDataFormat());
 +        u32 component_count = 0;
@@ -434,6 +495,24 @@ index 0000000..47c70e9
 +            }
 +            if (!full_fetch_valid || instr.GetExpAdjust()) {
 +              target = kNoNode;
++              continue;
++            }
++            if (usable(full_fetch_index)) {
++              const Attribute attribute = {full_fetch.GetFetchConstantIndex(),
++                                           static_cast<u32>(instr.GetOffset()),
++                                           full_fetch.GetStride(), format, instr.IsSigned(), {}};
++              const auto [node, added] = fetch_nodes.try_emplace(
++                  {attribute.fetch_constant, attribute.offset, attribute.stride,
++                   static_cast<u32>(format), attribute.is_signed ? 1u : 0u, source,
++                   full_fetch_index},
++                  0);
++              if (added) {
++                node->second = add_general(Node::Op::kFetch, full_fetch_index, full_fetch_index);
++                nodes[node->second].linear = false;
++                nodes[node->second].value = static_cast<u32>(program.fetches.size());
++                program.fetches.push_back({attribute, source});
++              }
++              target = node->second;
 +              continue;
 +            }
 +            const std::array<u32, 6> key = {full_fetch.GetFetchConstantIndex(),
@@ -514,6 +593,15 @@ index 0000000..47c70e9
 +          break;
 +        case AluVectorOpcode::kSge:
 +          for (u32 j = 0; j < 4; ++j) {
++            const u32 least = operand(operands[1], j);
++            if (operands[0].is_absolute_value && !operands[0].is_negated && usable(least) &&
++                !nodes[least].uses_input) {
++              // How the compiler makes 1 with a constant that is 0, from any register.
++              const u32 always = add_general(Node::Op::kGreaterEqual, literal(0.0f), least);
++              value[j] = add_node(Node::Op::kSelect, false, always,
++                                  literal(std::numeric_limits<f32>::quiet_NaN()), literal(1.0f));
++              continue;
++            }
 +            value[j] = add_general(Node::Op::kGreaterEqual, operand(operands[0], j),
 +                                   operand(operands[1], j));
 +          }
@@ -551,6 +639,12 @@ index 0000000..47c70e9
 +          case AluScalarOpcode::kMulsc0:
 +          case AluScalarOpcode::kMulsc1:
 +            scalar.fill(product(a, b));
++            break;
++          case AluScalarOpcode::kTruncs:
++            scalar.fill(add_general(Node::Op::kTruncate, a, a));
++            break;
++          case AluScalarOpcode::kRcp:
++            scalar.fill(add_general(Node::Op::kReciprocal, a, a));
 +            break;
 +          case AluScalarOpcode::kSges:
 +            // How the compiler makes 1 without a constant.
@@ -806,6 +900,8 @@ index 0000000..47c70e9
 +        return std::floor(get(node.a));
 +      case Node::Op::kFraction:
 +        return get(node.a) - std::floor(get(node.a));
++      case Node::Op::kReciprocal:
++        return 1.0f / get(node.a);
 +      case Node::Op::kRelativeConstant:
 +        return relative_constant(node.value, get(node.a));
 +      default:
@@ -905,6 +1001,19 @@ index 0000000..47c70e9
 +  const f32 bottom = static_cast<f32>(scissor.offset[1] + scissor.extent[1]) + margin;
 +  const f32 z_near = clip.dx_clip_space_def ? 0.0f : -1.0f;
 +
++  const auto is_readable = [&](const Attribute& attribute, const xenos::VertexFetch& fetch,
++                               u32 lowest_index, u32 highest_index) {
++    const u32 base = ToPhysicalAddressDwords(fetch.address);
++    const u64 first = u64{lowest_index} * attribute.stride + attribute.offset;
++    const u64 end = u64{highest_index} * attribute.stride + attribute.offset +
++                    GetFormatDwords(attribute.format);
++    return static_cast<i32>(attribute.offset) >= 0 &&
++           (fetch.is_size_ignored || end <= std::max<u32>(fetch.size, 1)) &&
++           (base + end) * 4 <= SharedMemory::kBufferSize &&
++           !shared_memory.MayRangeDifferFromGuestMemory(static_cast<u32>((base + first) * 4),
++                                                        static_cast<u32>((end - first) * 4));
++  };
++
 +  struct Stream {
 +    const u32* data;
 +    u32 stride;
@@ -916,26 +1025,12 @@ index 0000000..47c70e9
 +  u32 stream_count = 0;
 +  for (const Attribute& attribute : program.attributes) {
 +    const xenos::VertexFetch fetch = regs_.GetVertexFetch(attribute.fetch_constant);
-+    const u32 dwords = attribute.format == xenos::VertexFormat::k_8_8_8_8 ||
-+                               attribute.format == xenos::VertexFormat::k_16_16 ||
-+                               attribute.format == xenos::VertexFormat::k_16_16_FLOAT
-+                           ? 1
-+                       : attribute.format == xenos::VertexFormat::k_16_16_16_16 ||
-+                               attribute.format == xenos::VertexFormat::k_16_16_16_16_FLOAT
-+                           ? 2
-+                           : xenos::GetVertexFormatComponentCount(attribute.format);
-+    const u32 base = ToPhysicalAddressDwords(fetch.address);
-+    const u64 first = u64{lowest} * attribute.stride + attribute.offset;
-+    const u64 end = u64{highest} * attribute.stride + attribute.offset + dwords;
-+    if (static_cast<i32>(attribute.offset) < 0 ||
-+        (!fetch.is_size_ignored && end > std::max<u32>(fetch.size, 1)) ||
-+        (base + end) * 4 > SharedMemory::kBufferSize ||
-+        shared_memory.MayRangeDifferFromGuestMemory(static_cast<u32>((base + first) * 4),
-+                                                    static_cast<u32>((end - first) * 4))) {
++    if (!is_readable(attribute, fetch, lowest, highest)) {
 +      return Result::kUnknown;
 +    }
-+    streams[stream_count++] = {memory + base + attribute.offset, attribute.stride, fetch.endian,
-+                               &attribute, dwords};
++    streams[stream_count++] = {memory + ToPhysicalAddressDwords(fetch.address) + attribute.offset,
++                               attribute.stride, fetch.endian, &attribute,
++                               GetFormatDwords(attribute.format)};
 +  }
 +
 +  const u32 range = highest - lowest + 1;
@@ -959,29 +1054,9 @@ index 0000000..47c70e9
 +        data[j] = xenos::GPUSwap(source[j], stream.endian);
 +      }
 +      for (const auto& [component, input] : stream.attribute->inputs) {
-+        f32 value;
-+        switch (stream.attribute->format) {
-+          case xenos::VertexFormat::k_8_8_8_8: {
-+            const u8 bits = static_cast<u8>(data[0] >> (component * 8));
-+            value = stream.attribute->is_signed ? static_cast<f32>(static_cast<i8>(bits))
-+                                                : static_cast<f32>(bits);
-+          } break;
-+          case xenos::VertexFormat::k_16_16:
-+          case xenos::VertexFormat::k_16_16_16_16: {
-+            const u16 bits = static_cast<u16>(data[component >> 1] >> ((component & 1) * 16));
-+            value = stream.attribute->is_signed ? static_cast<f32>(static_cast<i16>(bits))
-+                                                : static_cast<f32>(bits);
-+          } break;
-+          case xenos::VertexFormat::k_16_16_FLOAT:
-+          case xenos::VertexFormat::k_16_16_16_16_FLOAT:
-+            value = xenos::HalfToFloat(
-+                static_cast<u16>(data[component >> 1] >> ((component & 1) * 16)), true);
-+            break;
-+          default:
-+            value = std::bit_cast<f32>(data[component]);
-+            break;
-+        }
-+        take(input, value);
++        const xenos::VertexFormat format = stream.attribute->format;
++        take(input, DecodeComponent(format, stream.attribute->is_signed, component,
++                                    data[GetComponentDword(format, component)]));
 +      }
 +    }
 +  };
@@ -1088,9 +1163,32 @@ index 0000000..47c70e9
 +          case Node::Op::kFraction:
 +            each([&](u32 j) { return a[j] - std::floor(a[j]); });
 +            break;
++          case Node::Op::kReciprocal:
++            each([&](u32 j) { return 1.0f / a[j]; });
++            break;
 +          case Node::Op::kRelativeConstant:
 +            each([&](u32 j) { return relative_constant(node.value, a[j]); });
 +            break;
++          case Node::Op::kFetch: {
++            const auto [least, most] = std::minmax_element(a, a + kBatch);
++            // Also false if it is not a number.
++            if (!std::all_of(a, a + kBatch, [](f32 x) { return x >= 0.0f && x < 16777216.0f; })) {
++              return Result::kUnknown;
++            }
++            const auto& [attribute, component] = program.fetches[node.value];
++            const xenos::VertexFetch fetch = regs_.GetVertexFetch(attribute.fetch_constant);
++            if (!is_readable(attribute, fetch, static_cast<u32>(*least), static_cast<u32>(*most))) {
++              return Result::kUnknown;
++            }
++            const u32* const source = memory + ToPhysicalAddressDwords(fetch.address) +
++                                      attribute.offset +
++                                      GetComponentDword(attribute.format, component);
++            each([&](u32 j) {
++              const u32 data = source[static_cast<size_t>(a[j]) * attribute.stride];
++              return DecodeComponent(attribute.format, attribute.is_signed, component,
++                                     xenos::GPUSwap(data, fetch.endian));
++            });
++          } break;
 +          default:
 +            return Result::kUnknown;
 +        }
@@ -1231,10 +1329,10 @@ index 0000000..47c70e9
 +}  // namespace rex::gpu
 diff --git a/src/gpu/xenos/draw_visibility.h b/src/gpu/xenos/draw_visibility.h
 new file mode 100644
-index 0000000..95f5a8c
+index 0000000..dc58cec
 --- /dev/null
 +++ b/src/gpu/xenos/draw_visibility.h
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,150 @@
 +/**
 + * Finds the triangles of a draw that can touch a pixel, on the CPU, before the draw costs the GPU
 + * anything.
@@ -1313,8 +1411,11 @@ index 0000000..95f5a8c
 +      kTruncate,
 +      kFloor,
 +      kFraction,
++      kReciprocal,
 +      /** The constant at value plus 4 times a. */
 +      kRelativeConstant,
++      /** Component fetches[value] of the vertex whose index is a, for shaders that calculate it. */
++      kFetch,
 +    };
 +    Op op;
 +    bool uses_input;
@@ -1336,12 +1437,18 @@ index 0000000..95f5a8c
 +    /** Component of each input, and which input. */
 +    std::vector<std::pair<u32, u32>> inputs;
 +  };
++  /** One component of an attribute that is read at a calculated index. */
++  struct Fetch {
++    Attribute attribute;
++    u32 component;
++  };
 +  struct Program {
 +    bool supported = false;
 +    /** Whether X, Y, Z and W are all linear. */
 +    bool linear = false;
 +    std::vector<Node> nodes;
 +    std::vector<Attribute> attributes;
++    std::vector<Fetch> fetches;
 +    u32 input_count = 0;
 +    /** The input that is the vertex index, kNoNode if none. */
 +    u32 index_input = kNoNode;

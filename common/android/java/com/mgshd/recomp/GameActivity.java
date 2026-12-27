@@ -30,7 +30,11 @@ import java.util.List;
 public class GameActivity extends ReXActivity {
   @Override
   protected void onCreate(Bundle state) {
+    Game.of(this);
     showFps = Options.fps(this);
+    if (Game.of(this).gyro) {
+      gyro = new GyroAim(this);
+    }
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     try {
       Os.setenv("MGS2_SINGLE_PASS", Options.fastGraphics(this) ? "1" : "0", true);
@@ -118,6 +122,13 @@ public class GameActivity extends ReXActivity {
       return;
     }
     System.load(BuildService.library(this).getPath());
+    // The runtime opens these by name when the game does, and finds them if they are loaded.
+    for (GameBuilder.Program program : Game.of(this).recipe.programs) {
+      if (!program.name.equals(Game.of(this).id)) {
+        System.load(new File(BuildService.library(this).getParentFile(),
+            Game.of(this).recipe.library(program)).getPath());
+      }
+    }
     System.loadLibrary("SDL3");
     System.loadLibrary("rexbase");
   }
@@ -130,12 +141,17 @@ public class GameActivity extends ReXActivity {
 
   private PauseView menu;
   private boolean inBackground, showFps;
+  /** Null for a game that does not use it. */
+  private GyroAim gyro;
 
   private static native void nativeSetPaused(boolean paused);
   private static native void nativeShowFps(boolean show);
 
   /** The game stands still while the menu is open or the app is not on the screen. */
   private void updatePause() {
+    if (gyro != null) {
+      gyro.update(menu == null && !inBackground);
+    }
     try {
       nativeSetPaused(menu != null || inBackground);
     } catch (UnsatisfiedLinkError e) {
@@ -157,6 +173,20 @@ public class GameActivity extends ReXActivity {
       nativeShowFps(showFps);
       fps.setText(showFps ? "On" : "Off");
     });
+    if (gyro != null && gyro.isAvailable()) {
+      TextView aiming = menu.addRow("Gyro aiming", null);
+      TextView speed = menu.addRow("Gyro sensitivity", null);
+      aiming.setText(gyro.isOn() ? "On" : "Off");
+      speed.setText(gyro.sensitivity() + "%");
+      ((View) aiming.getParent()).setOnClickListener(row -> {
+        gyro.toggle();
+        aiming.setText(gyro.isOn() ? "On" : "Off");
+      });
+      ((View) speed.getParent()).setOnClickListener(row -> {
+        gyro.nextSensitivity();
+        speed.setText(gyro.sensitivity() + "%");
+      });
+    }
     menu.addRow("Quit game", this::quit).setText("Unsaved progress is lost");
     mLayout.addView(menu, new ViewGroup.LayoutParams(-1, -1));
     menu.focusFirst();
@@ -267,7 +297,7 @@ public class GameActivity extends ReXActivity {
     args.add("--gpu.vulkan.specialize_plain_state=" + Options.fastGraphics(this));
     args.add("--gpu.vulkan.cpu_visibility=" + Options.fastGraphics(this));
     if (Options.record(this) > 1) {
-      File logs = new File(getExternalFilesDir(null), "mgs2/logs");
+      File logs = new File(getExternalFilesDir(null), Game.of(this).id + "/logs");
       args.add("--perf.counters_csv=" + logs + "/frames-" + System.currentTimeMillis() / 1000 + ".csv");
       args.add("--perf.gpu_timing=true");
     }

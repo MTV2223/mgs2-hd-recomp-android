@@ -6,7 +6,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.text.TextUtils;
-import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -37,14 +36,11 @@ public final class LauncherView extends FrameLayout {
   private ClipDrawable progress;
   private boolean progressShown;
 
-  public LauncherView(Context context) {
-    this(context, null);
-  }
-
-  public LauncherView(Context context, AttributeSet ignored) {
+  /** @param background The moving picture behind the title. */
+  public LauncherView(Context context, String game, View background) {
     super(context);
     setBackground(new GradientDrawable(
-        GradientDrawable.Orientation.TL_BR, new int[] {0xFF0B2A52, Look.HULL, Look.ABYSS}));
+        GradientDrawable.Orientation.TL_BR, new int[] {Look.GLOW, Look.HULL, Look.ABYSS}));
 
     LinearLayout columns = new LinearLayout(context);
     columns.setPadding(0, 0, Look.dp(getContext(), 28), 0);
@@ -56,13 +52,13 @@ public final class LauncherView extends FrameLayout {
     name.setGravity(Gravity.BOTTOM);
     name.setPadding(Look.dp(getContext(), 36), 0, Look.dp(getContext(), 12), Look.dp(getContext(), 26));
     FrameLayout left = new FrameLayout(context);
-    left.addView(new RadarView(context), new LayoutParams(-1, -1));
+    left.addView(background, new LayoutParams(-1, -1));
     left.addView(name, new LayoutParams(-1, -1));
     LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -1, 1);
     half.rightMargin = Look.dp(getContext(), 14);
     columns.addView(left, half);
 
-    TextView title = Look.text(getContext(), "MGS2", 76, Look.FOAM, 900);
+    TextView title = Look.text(getContext(), game, 76, Look.FOAM, 900);
     title.setIncludeFontPadding(false);
     title.setLetterSpacing(-0.03f);
     name.addView(title);

@@ -24,7 +24,7 @@ import java.util.zip.ZipOutputStream;
 /** Collects the game's logs and Android's own crash records in one ZIP in the Download folder. */
 final class Logs {
   static Uri save(Context context) throws IOException {
-    String name = "mgs2-logs-" + System.currentTimeMillis() / 1000 + ".zip";
+    String name = Game.of(context).id + "-logs-" + System.currentTimeMillis() / 1000 + ".zip";
     ContentValues values = new ContentValues();
     values.put(MediaStore.Downloads.DISPLAY_NAME, name);
     values.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
@@ -56,7 +56,7 @@ final class Logs {
           add(zip, box.getName(), Files.readAllBytes(box.toPath()));
         }
       }
-      File[] logs = new File(context.getExternalFilesDir(null), "mgs2/logs").listFiles();
+      File[] logs = new File(context.getExternalFilesDir(null), Game.of(context).id + "/logs").listFiles();
       if (logs != null) {
         Arrays.sort(logs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         int kept = 0, recordings = 0;

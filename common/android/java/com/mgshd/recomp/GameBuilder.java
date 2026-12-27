@@ -27,13 +27,45 @@ import java.util.zip.ZipInputStream;
  * is a part of Zig (libzig.so), into native code. Uses nothing of Android, so it can be tested on a PC.
  */
 final class GameBuilder {
-  /** The disc revision that the addresses in the manifest are for. */
-  private static final String PROGRAM = "mgs2.xex",
-      PROGRAM_SHA256 = "f0c87b56e5699a9a23fa69011afc0d1705735daa546c2f956e47f4163292aaec";
+  /** A program of the game. The first one is the game, the others are libraries that it loads. */
+  static final class Program {
+    /** The name of its folder in generated/, and where it is on the disc. */
+    final String name, file;
+    /** Of the revision that the addresses in the manifest are for. */
+    final String sha256;
+
+    Program(String name, String file, String sha256) {
+      this.name = name;
+      this.file = file;
+      this.sha256 = sha256;
+    }
+  }
+
+  static final class Recipe {
+    final String id, title, disc;
+    final Program[] programs;
+
+    /** @param disc What players see about the supported disc. */
+    Recipe(String id, String title, String disc, Program... programs) {
+      this.id = id;
+      this.title = title;
+      this.disc = disc;
+      this.programs = programs;
+    }
+
+    String library(Program program) {
+      return "lib" + (program == programs[0] ? id : id + "_" + program.name) + ".so";
+    }
+  }
 
   interface Listener {
     /** @param done From 0 to 1. */
     void progress(String step, float done);
+  }
+
+  /** The archive with the headers, the app's own objects and the project. Read more than once. */
+  interface Kit {
+    InputStream open() throws IOException;
   }
 
   /** A failure whose message the player can act on. */
@@ -43,19 +75,26 @@ final class GameBuilder {
     }
   }
 
-  private final File tools, work, log;
+  private final Recipe recipe;
+  private final File tools, work, parts, log;
   private final int jobs;
   private final Listener listener;
   private final List<Process> running = Collections.synchronizedList(new ArrayList<>());
   private volatile boolean cancelled;
+  private static final String NO_SPACE = "There is no space left on the device.";
 
   /**
    * @param tools The folder with the native libraries and programs of the app.
    * @param work Gets several hundred MB of temporary files. A stopped build continues there.
+   * @param parts The compiled game without the app's own code. If it is there from an earlier
+   *     version of the app, only the last step is left, which takes seconds and needs no disc.
    */
-  GameBuilder(File tools, File work, File log, int jobs, Listener listener) {
+  GameBuilder(Recipe recipe, File tools, File work, File parts, File log, int jobs,
+      Listener listener) {
+    this.recipe = recipe;
     this.tools = tools;
     this.work = work;
+    this.parts = parts;
     this.log = log;
     this.jobs = jobs;
     this.listener = listener;
@@ -70,69 +109,112 @@ final class GameBuilder {
     }
   }
 
-  void build(FileChannel image, InputStream kit, File result) throws Exception {
-    listener.progress("Checking your disc", 0);
-    byte[] program = new Disc(image).file(PROGRAM);
-    if (program == null) {
-      throw new BuildException("There is no MGS2 on this disc. Choose disc 1 of the HD Collection.");
-    }
-    StringBuilder digest = new StringBuilder();
-    for (byte part : MessageDigest.getInstance("SHA-256").digest(program)) {
-      digest.append(String.format("%02x", part));
-    }
-    if (!digest.toString().equals(PROGRAM_SHA256)) {
-      throw new BuildException("This disc has a different version of MGS2, or the image is damaged. "
-          + "Supported: title 4B4E0840, media 34C740C3, version 0.0.0.4.");
+  /**
+   * @param image The disc, or null if the parts are there.
+   * @param result The folder for the libraries. The game's own one appears there last.
+   */
+  void build(FileChannel image, Kit kit, File result) throws Exception {
+    if (!parts.isDirectory()) {
+      compile(image, kit);
     }
 
-    File project = new File(work, "project/mgs2"), objects = new File(project, "obj");
-    File ready = new File(work, "ready"), source = new File(project, "generated/mgs2");
+    listener.progress("Putting it together", 0.97f);
+    delete(work);
+    unzip(kit, work, true);
+    if (!new File(work, "tmp").mkdirs() || (!result.isDirectory() && !result.mkdirs())) {
+      throw new BuildException(NO_SPACE);
+    }
+    for (int i = recipe.programs.length; i-- > 0;) {
+      Program program = recipe.programs[i];
+      String library = recipe.library(program);
+      link(program, library);
+      Files.move(new File(work, library).toPath(), new File(result, library).toPath(),
+          StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+    delete(work);
+    listener.progress("Ready", 1);
+  }
+
+  /** Makes the parts from the disc. */
+  private void compile(FileChannel image, Kit kit) throws Exception {
+    listener.progress("Checking your disc", 0);
+    Disc disc = new Disc(image);
+    byte[][] data = new byte[recipe.programs.length][];
+    for (int i = 0; i < data.length; ++i) {
+      data[i] = disc.file(recipe.programs[i].file);
+      if (data[i] == null) {
+        throw new BuildException("There is no " + recipe.title + " on this disc. " + recipe.disc);
+      }
+      StringBuilder digest = new StringBuilder();
+      for (byte part : MessageDigest.getInstance("SHA-256").digest(data[i])) {
+        digest.append(String.format("%02x", part));
+      }
+      if (!digest.toString().equals(recipe.programs[i].sha256)) {
+        throw new BuildException("This disc has a different version of " + recipe.title
+            + ", or the image is damaged. " + recipe.disc);
+      }
+    }
+
+    File project = new File(work, "project/" + recipe.id), ready = new File(work, "ready");
     if (!ready.exists()) {
       listener.progress("Unpacking the tools", 0.01f);
       delete(work);
-      unzip(kit, work);
-      File input = new File(work, "project/input");
-      if (!input.mkdirs() || !objects.mkdirs() || !new File(work, "tmp").mkdirs()) {
-        throw new BuildException("There is no space left on the device.");
+      unzip(kit, work, false);
+      if (!new File(work, "tmp").mkdirs()) {
+        throw new BuildException(NO_SPACE);
       }
-      Files.write(new File(input, PROGRAM).toPath(), program);
+      for (int i = 0; i < data.length; ++i) {
+        File input = new File(work, "project/input/" + recipe.programs[i].file);
+        input.getParentFile().mkdirs();
+        Files.write(input.toPath(), data[i]);
+      }
       listener.progress("Translating the game", 0.02f);
       run(project, Arrays.asList(tool("librexglue.so"), "--log-file", work + "/recompiler.log",
-          "codegen", "mgs2_manifest.toml", "--threads", String.valueOf(jobs)));
-      compile(project, "-fpch-instantiate-templates", "-x", "c++-header",
-          "generated/mgs2/mgs2_pch.h", "-o", "obj/pch.pch");
+          "codegen", recipe.id + "_manifest.toml", "--threads", String.valueOf(jobs)));
+      for (Program program : recipe.programs) {
+        new File(project, "obj/" + program.name).mkdirs();
+        compile(project, program, "-fpch-instantiate-templates", "-x", "c++-header",
+            "generated/" + program.name + "/" + program.name + "_pch.h",
+            "-o", "obj/" + program.name + "/pch.pch");
+      }
       Files.write(ready.toPath(), new byte[0]);
     }
 
-    // Nothing calls the functions of *_register.cpp. The largest files first, so that no core is
-    // left with one of them at the end.
-    File[] files = source.listFiles(
-        (folder, name) -> name.endsWith(".cpp") && !name.endsWith("_register.cpp"));
-    if (files == null || files.length == 0) {
-      delete(work);
-      throw new BuildException("The game was not translated. Try again.");
-    }
-    Arrays.sort(files, (a, b) -> Long.compare(b.length(), a.length()));
+    List<Object[]> sources = new ArrayList<>();
     long all = 0;
-    for (File file : files) {
-      all += file.length();
+    for (Program program : recipe.programs) {
+      // Nothing calls the functions of the game's own *_register.cpp, a list that takes long.
+      boolean game = program == recipe.programs[0];
+      File[] files = new File(project, "generated/" + program.name).listFiles((folder, name) ->
+          name.endsWith(".cpp") && !(game && name.endsWith("_register.cpp")));
+      if (files == null || files.length == 0) {
+        delete(work);
+        throw new BuildException("The game was not translated. Try again.");
+      }
+      for (File file : files) {
+        sources.add(new Object[] {program, file});
+        all += file.length();
+      }
     }
+    // The largest files first, so that no core is left with one of them at the end.
+    sources.sort((a, b) -> Long.compare(((File) b[1]).length(), ((File) a[1]).length()));
     final long total = all;
     final long[] done = {0};
-    List<String> names = new ArrayList<>();
     ExecutorService pool = Executors.newFixedThreadPool(jobs);
     try {
       List<Future<?>> results = new ArrayList<>();
-      for (File file : files) {
-        String name = file.getName().replace(".cpp", "");
-        names.add("obj/" + name + ".o");
+      for (Object[] entry : sources) {
+        Program program = (Program) entry[0];
+        File file = (File) entry[1];
+        String folder = "obj/" + program.name + "/", name = file.getName().replace(".cpp", "");
         results.add(pool.submit(() -> {
-          File object = new File(objects, name + ".o"), part = new File(objects, name + ".part");
+          File object = new File(project, folder + name + ".o");
+          File part = new File(project, folder + name + ".part");
           if (!object.exists()) {
-            compile(project, "-include-pch", "obj/pch.pch", "-c", "generated/mgs2/" + name + ".cpp",
-                "-o", "obj/" + name + ".part");
+            compile(project, program, "-include-pch", folder + "pch.pch", "-c",
+                "generated/" + program.name + "/" + name + ".cpp", "-o", folder + name + ".part");
             if (!part.renameTo(object)) {
-              throw new BuildException("There is no space left on the device.");
+              throw new BuildException(NO_SPACE);
             }
           }
           synchronized (done) {
@@ -154,47 +236,61 @@ final class GameBuilder {
       pool.shutdownNow();
     }
 
-    listener.progress("Putting it together", 0.97f);
-    link(project, names);
-    File folder = result.getParentFile();
-    if (!folder.isDirectory() && !folder.mkdirs()) {
-      throw new BuildException("There is no space left on the device.");
+    for (Program program : recipe.programs) {
+      new File(project, "obj/" + program.name + "/pch.pch").delete();
     }
-    Files.move(new File(project, "libmgs2.so").toPath(), result.toPath(),
-        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-    delete(work);
-    listener.progress("Ready", 1);
+    File folder = parts.getParentFile();
+    if ((!folder.isDirectory() && !folder.mkdirs())
+        || !new File(project, "obj").renameTo(parts)) {
+      throw new BuildException(NO_SPACE);
+    }
   }
 
   private String tool(String name) {
     return new File(tools, name).getPath();
   }
 
-  private void compile(File project, String... rest) throws IOException, InterruptedException {
+  private void compile(File project, Program program, String... rest) throws IOException, InterruptedException {
     String kit = work.getPath();
     List<String> command = new ArrayList<>(Arrays.asList(tool("libzig.so"), "clang", "--driver-mode=g++",
         "--target=aarch64-none-linux-android33", "-nostdinc", "-nostdinc++",
         "-isystem", kit + "/include/sys/c++/v1", "-isystem", kit + "/clang/include",
         "-isystem", kit + "/include/sys/aarch64-linux-android", "-isystem", kit + "/include/sys",
         "-DANDROID", "-DREX_PHYSICAL_OFFSET_IN_CODE=0", "-DCMAKE_INTDIR=\"Release\"",
-        "-DIMGUI_USER_CONFIG=\"rex/ui/imgui_config.h\"", "-I.", "-Isrc", "-Igenerated/mgs2",
+        "-DIMGUI_USER_CONFIG=\"rex/ui/imgui_config.h\"", "-I.", "-Isrc", "-Igenerated/" + program.name,
         "-isystem", kit + "/include/sdk", "-fdata-sections", "-ffunction-sections",
         "-funwind-tables", "-fasynchronous-unwind-tables", "-fno-stack-protector",
         "-D_FORTIFY_SOURCE=2", "-O3", "-DNDEBUG", "-std=gnu++23", "-fPIC", "-march=armv8.2-a",
         "-g0"));
+    if (program != recipe.programs[0]) {
+      command.add("-fvisibility=hidden");
+    }
     command.addAll(Arrays.asList(rest));
     run(project, command);
   }
 
-  private void link(File project, List<String> names) throws IOException, InterruptedException {
+  private void link(Program program, String library) throws IOException, InterruptedException {
     String system = work + "/lib/sys/";
     List<String> arguments = new ArrayList<>(Arrays.asList("-EL", "-m", "aarch64linux", "-shared",
         "-z", "now", "-z", "relro", "-z", "max-page-size=16384", "--hash-style=gnu",
         "--eh-frame-hdr", "--enable-new-dtags", "--gc-sections", "-Bsymbolic-functions",
-        "--no-undefined", "--build-id=sha1", "-s", "-soname", "libmgs2.so", "-o", "libmgs2.so",
+        "--no-undefined", "--build-id=sha1", "-s", "-soname", library, "-o", library,
         system + "crtbegin_so.o"));
-    arguments.addAll(names);
+    boolean game = program == recipe.programs[0];
+    String[] objects = new File(parts, program.name).list((folder, name) ->
+        name.endsWith(".o"));
+    Arrays.sort(objects);
+    for (String name : objects) {
+      arguments.add(parts + "/" + program.name + "/" + name);
+    }
+    // The app's own objects are for the game's library only.
     for (String line : Files.readAllLines(new File(work, "link.txt").toPath())) {
+      if (line.startsWith("APP:")) {
+        if (!game) {
+          continue;
+        }
+        line = line.substring(4);
+      }
       if (line.startsWith("SO:")) {
         arguments.add(tool(line.substring(3)));
       } else if (line.startsWith("lib/")) {
@@ -210,9 +306,15 @@ final class GameBuilder {
     for (String argument : arguments) {
       response.append('"').append(argument).append("\"\n");
     }
-    Files.write(new File(project, "link.rsp").toPath(),
+    Files.write(new File(work, "link.rsp").toPath(),
         response.toString().getBytes(StandardCharsets.UTF_8));
-    run(project, Arrays.asList(tool("libzig.so"), "ld.lld", "@link.rsp"));
+    try {
+      run(work, Arrays.asList(tool("libzig.so"), "ld.lld", "@link.rsp"));
+    } catch (BuildException e) {
+      // Damaged parts would fail each time.
+      delete(parts);
+      throw e;
+    }
   }
 
   private void run(File folder, List<String> command) throws IOException, InterruptedException {
@@ -262,16 +364,18 @@ final class GameBuilder {
     }
   }
 
-  private void unzip(InputStream raw, File target) throws IOException {
+  /** @param last Only what the last step needs. */
+  private void unzip(Kit kit, File target, boolean last) throws IOException {
     byte[] buffer = new byte[1 << 16];
     String root = target.getCanonicalPath() + File.separator;
-    try (ZipInputStream in = new ZipInputStream(raw)) {
+    try (ZipInputStream in = new ZipInputStream(kit.open())) {
       for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
         File file = new File(target, entry.getName());
         if (!file.getCanonicalPath().startsWith(root)) {
           throw new IOException("bad entry " + entry.getName());
         }
-        if (entry.isDirectory()) {
+        if (entry.isDirectory() || (last && !entry.getName().startsWith("lib/")
+            && !entry.getName().equals("link.txt"))) {
           continue;
         }
         file.getParentFile().mkdirs();

@@ -28,7 +28,7 @@ public class LauncherActivity extends Activity {
     super.onCreate(state);
     Drivers.addIncluded(this);
     getWindow().setDecorFitsSystemWindows(false);
-    view = new LauncherView(this);
+    view = new LauncherView(this, Game.of(this).title, Game.of(this).background(this));
     view.play.setOnClickListener(play -> play());
     disc = view.addRow("Game disc", () -> pick(PICK_DISC, "*/*"));
     driver = view.addRow("Graphics driver", this::chooseDriver);
@@ -57,7 +57,8 @@ public class LauncherActivity extends Activity {
           .setNegativeButton("Stop", (d, which) -> BuildService.cancel()).show();
     } else if (BuildService.isReady(this)) {
       startActivity(new Intent(this, GameActivity.class));
-    } else if (Options.of(this).getString(Options.DISC, "").isEmpty()) {
+    } else if (!BuildService.isUpdate(this)
+        && Options.of(this).getString(Options.DISC, "").isEmpty()) {
       pick(PICK_DISC, "*/*");
     } else {
       startForegroundService(new Intent(this, BuildService.class));
@@ -68,6 +69,10 @@ public class LauncherActivity extends Activity {
   protected void onStart() {
     super.onStart();
     BuildService.onChange = this::refresh;
+    if (BuildService.isUpdate(this) && !BuildService.STATE.building
+        && BuildService.STATE.error == null) {
+      startForegroundService(new Intent(this, BuildService.class));
+    }
     refresh();
   }
 
@@ -110,7 +115,11 @@ public class LauncherActivity extends Activity {
     } else {
       getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
-    if (state.building) {
+    boolean updating = state.building ? state.update
+        : state.error == null && BuildService.isUpdate(this);
+    if (updating) {
+      view.setPlay("Updating", "Finishing the update. This takes some seconds.", state.done);
+    } else if (state.building) {
       long passed = System.currentTimeMillis() - state.began;
       String left = "";
       if (state.done > 0.15f) {

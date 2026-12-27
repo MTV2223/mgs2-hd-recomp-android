@@ -17,7 +17,8 @@ public final class PauseView extends FrameLayout {
     super(context);
     // The picture stays visible on the left and fades out under the menu.
     setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-        new int[] {0x66030A18, 0xCC030A18, 0xF5061226}));
+        new int[] {0x66000000 | Look.ABYSS & 0xFFFFFF, 0xCC000000 | Look.ABYSS & 0xFFFFFF,
+            0xF5000000 | Look.HULL & 0xFFFFFF}));
     setClickable(true);  // touches must not reach the game
     panel = new LinearLayout(context);
     panel.setOrientation(LinearLayout.VERTICAL);

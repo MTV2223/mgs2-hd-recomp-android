@@ -1,0 +1,8 @@
+{
+  "id": "mgs2", "title": "MGS2", "gyro": true,
+  "disc": "Supported: MGS HD Collection disc 1, title 4B4E0840, media 34C740C3, version 0.0.0.4.",
+  "programs": [
+    {"name": "mgs2", "file": "mgs2.xex", "sha256": "f0c87b56e5699a9a23fa69011afc0d1705735daa546c2f956e47f4163292aaec"}
+  ],
+  "colors": ["030A18", "0A1C38", "0B2A52", "17406F", "63B3FF", "9DBBDC", "EAF4FF"]
+}

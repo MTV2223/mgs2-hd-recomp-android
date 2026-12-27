@@ -41,12 +41,28 @@ final class Disc {
     throw new IOException("This file is not an Xbox 360 disc image.");
   }
 
-  /** Returns a file of the top folder, or null if there is none with that name. */
-  byte[] file(String name) throws IOException {
-    if (rootSize > MAX_FILE) {
+  /** Returns a file, or null if there is none. The path has / between folders. */
+  byte[] file(String path) throws IOException {
+    byte[] folder = read(base + rootSector * SECTOR, checked(rootSize)).array();
+    for (String name : path.split("/")) {
+      if (folder == null) {
+        return null;
+      }
+      folder = find(folder, name);
+    }
+    return folder;
+  }
+
+  private static int checked(long size) throws IOException {
+    if (size > MAX_FILE) {
       throw new IOException("The disc image is damaged.");
     }
-    ByteBuffer table = read(base + rootSector * SECTOR, (int) rootSize);
+    return (int) size;
+  }
+
+  /** Returns the data of an entry of a folder. That of a folder is its table. */
+  private byte[] find(byte[] folder, String name) throws IOException {
+    ByteBuffer table = ByteBuffer.wrap(folder).order(ByteOrder.LITTLE_ENDIAN);
     ArrayDeque<Integer> todo = new ArrayDeque<>();
     Set<Integer> seen = new HashSet<>();
     todo.add(0);
@@ -67,10 +83,7 @@ final class Disc {
       if (at + 14 + length <= table.limit()) {
         String found = new String(table.array(), at + 14, length, StandardCharsets.ISO_8859_1);
         if (found.equalsIgnoreCase(name)) {
-          if (size > MAX_FILE) {
-            throw new IOException("The disc image is damaged.");
-          }
-          return read(base + sector * SECTOR, (int) size).array();
+          return read(base + sector * SECTOR, checked(size)).array();
         }
       }
       if (left != 0) {

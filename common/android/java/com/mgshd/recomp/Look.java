@@ -12,8 +12,19 @@ import android.widget.TextView;
 
 /** Colors and parts that the start screen and the pause menu share. */
 final class Look {
-  static final int ABYSS = 0xFF030A18, HULL = 0xFF0A1C38, STEEL = 0xFF17406F, SIGNAL = 0xFF63B3FF,
-      MIST = 0xFF9DBBDC, FOAM = 0xFFEAF4FF;
+  /** From dark to light, SIGNAL is the accent and GLOW the bright corner of the background. */
+  static int ABYSS = 0xFF030A18, HULL = 0xFF0A1C38, GLOW = 0xFF0B2A52, STEEL = 0xFF17406F,
+      SIGNAL = 0xFF63B3FF, MIST = 0xFF9DBBDC, FOAM = 0xFFEAF4FF;
+
+  static void setColors(int abyss, int hull, int glow, int steel, int signal, int mist, int foam) {
+    ABYSS = abyss;
+    HULL = hull;
+    GLOW = glow;
+    STEEL = steel;
+    SIGNAL = signal;
+    MIST = mist;
+    FOAM = foam;
+  }
 
   static void clickable(View view) {
     view.setClickable(true);
@@ -47,7 +58,7 @@ final class Look {
 
   /** A thin line under a row. */
   static Drawable line(Context context) {
-    LayerDrawable line = new LayerDrawable(new Drawable[] {shape(0x4D5E9BDB, 0, 0)});
+    LayerDrawable line = new LayerDrawable(new Drawable[] {shape(0x4D000000 | SIGNAL & 0xFFFFFF, 0, 0)});
     line.setLayerGravity(0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
     line.setLayerHeight(0, Math.max(1, dp(context, 1)));
     return line;

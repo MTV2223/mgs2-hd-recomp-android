@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
@@ -14,6 +15,7 @@
 #include <rex/ppc/midasm.h>
 
 #include "generated/mgs2/mgs2_funcs.h"
+#include "gyro.h"
 #include "pause.h"
 
 using namespace std::chrono_literals;
@@ -208,4 +210,78 @@ REX_HOOK_RAW(sub_82841618) {
     ctx.r5.u64 = 16;
   }
   __imp__sub_82841618(ctx, base);
+}
+
+// The step that moves the view in first person with the stick, called by every state of the player
+// that can look around. The gyro turns the view right after it, by the same rules. The game eases
+// the view towards a target, and drops the rest of the way once the stick is let go. So both move,
+// which also keeps the aim as direct as the hand.
+//
+// Angles have 4096 steps a turn. Left is positive and up is negative.
+REX_EXTERN(__imp__sub_827061B0);
+REX_HOOK_RAW(sub_827061B0) {
+  constexpr u32 kView = 0x83E1A730;  // pitch and yaw of the camera
+  const u32 player = ctx.r3.u32;
+  __imp__sub_827061B0(ctx, base);
+
+  static float left_yaw = 0, left_pitch = 0;  // less than a step
+  const gyro::Turn turn = gyro::Take();
+  if (turn.yaw == 0 && turn.pitch == 0) {
+    return;
+  }
+  if (REX_LOAD_U32(0x83BA4AA4) != 0) {  // the game itself does not look at the stick
+    return;
+  }
+  constexpr float kSteps = 4096 / 6.2831853f;
+  left_yaw += turn.yaw * kSteps;
+  left_pitch -= turn.pitch * kSteps;
+  const int yaw = static_cast<int>(left_yaw), pitch = static_cast<int>(left_pitch);
+  left_yaw -= yaw;
+  left_pitch -= pitch;
+
+  const auto angle = [&](u32 address) { return static_cast<int>(static_cast<i16>(REX_LOAD_U16(address))); };
+  const auto set = [&](u32 address, int value) { REX_STORE_U16(address, static_cast<u16>(value)); };
+  const auto limit = [&](u32 index) {  // some places have their own
+    const i32 own = static_cast<i32>(REX_LOAD_U32(0x83BA4AB4 + index * 4));
+    return own != 0 ? own : static_cast<i32>(REX_LOAD_U32(0x82F56BA4 + index * 4));
+  };
+  const u64 state = REX_LOAD_U64(REX_LOAD_U32(0x83E1A550) + 2664);
+
+  if (pitch != 0 && (state & 0x300000000) == 0) {
+    const int slope = angle(player + 3910);
+    int highest = limit(1);
+    if ((REX_LOAD_U32(0x83BA7654) & 0x04000000) != 0 && highest <= -800) {
+      highest = -650;
+    }
+    highest = std::max(highest + slope, -1023);
+    int lowest = std::min(limit(0) + slope, 1023);
+    const u32 weapon = REX_LOAD_U32(player + 2480);
+    if (REX_LOAD_U16(player + 3904) == 2 && weapon != 4 && weapon != 19) {  // lying down
+      lowest = std::min(lowest, slope != 0 ? slope + 8 : 128);
+    }
+    for (const u32 address : {player + 2784, kView}) {
+      const int old = angle(address);
+      // Where it is already past a limit, it may only move back.
+      set(address, std::clamp(old + pitch, std::min(old, highest), std::max(old, lowest)));
+    }
+  }
+
+  if (yaw == 0 || (state & 0x80000000) != 0) {
+    return;
+  }
+  if ((state & 8) == 0) {  // the whole player turns
+    set(player + 90, angle(player + 90) + yaw);
+    set(player + 82, angle(player + 82) + yaw);
+    set(kView + 2, angle(kView + 2) + yaw);
+    return;
+  }
+  // Only the head turns, up to so far from the middle.
+  const int middle = angle(player + 2790), most = limit(2), least = limit(3);
+  for (const u32 address : {player + 2786, kView + 2}) {
+    int away = (angle(address) - middle) & 4095;
+    away = away > 2048 ? away - 4096 : away;
+    const int low = least < 0 ? std::min(away, least) : -4096;
+    const int high = most > 0 ? std::max(away, most) : 4096;
+    set(address, middle + std::clamp(away + yaw, low, high));
+  }
 }

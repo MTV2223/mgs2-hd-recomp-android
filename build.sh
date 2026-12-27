@@ -62,8 +62,8 @@ fi
 
 say "4/5 Recompiling and building (from 10 minutes to an hour)"
 mkdir -p "$work/src/input"
-rm -rf "$work/src/sdk" "$work/src/mgs2/src" "$work/src/mgs2/android"
-cp -r "$kit/sdk" "$kit/mgs2" "$work/src/"
+rm -rf "$work/src/sdk" "$work/src/common" "$work/src/mgs2/src" "$work/src/mgs2/android"
+cp -r "$kit/sdk" "$kit/common" "$kit/mgs2" "$work/src/"
 chmod +x "$work/src/sdk/host/bin/"*
 cmp -s "$work/programs/mgs-hd-programs/mgs2.xex" "$work/src/input/mgs2.xex" ||
   cp "$work/programs/mgs-hd-programs/mgs2.xex" "$work/src/input/mgs2.xex"
@@ -85,7 +85,7 @@ cmake --build out --config Release --target mgs2_android -j "$jobs" 2>&1 | tee "
   die "the build failed. The whole log is $work/build.log"
 
 say "5/5 Done"
-version=$(sed -n 's/.*set(MGS2_VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+version=$(sed -n 's/.* VERSION \([0-9.]*\) VERSION_CODE.*/\1/p' CMakeLists.txt)
 cp out/mgs2_android/Release/mgs2_android.apk "$kit/MGS2-HD-Recomp-v$version.apk"
 cat <<EOF
 Your APK:  $kit/MGS2-HD-Recomp-v$version.apk

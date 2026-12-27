@@ -33,18 +33,22 @@ once. It is a fan project, not made or supported by Konami. Please do not ask fo
 
 ## Install and play
 
-1. Download `MGS2-HD-Recomp-App-v0.14.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
+1. Download `MGS2-HD-Recomp-App-v0.17.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
    and install it.
 2. Copy your ISO to the device. Open the app and tap **Choose your disc**.
 3. Tap **Build the game** and wait until it says **Play**. This happens once. It keeps all cores busy for some
    minutes, so the device gets warm.
-4. In the game, **Back** opens the pause menu, with Quit.
+4. In the game, **Back** opens the pause menu, with the gyro settings and Quit.
 
 Keep the ISO on the device, the game reads its data from there. To save space,
 `python tools/trim_disc.py mgs2 disc1.iso "MGS2 only.iso"` makes a copy of about 3.7 GB on your PC that has only
 MGS2. The original is not changed. Keep it.
 
-**Updating:** install the new version over the old one. Your saves stay. It builds the game again once.
+**Gyro aiming:** press **Back** in the game and turn on **Gyro aiming**. Move the device to aim in first person, also
+together with the stick. **Gyro sensitivity** goes from 50% to 300%. It is off at first.
+
+**Updating:** install the new version over the old one. Your saves stay. From v0.16 on, the app keeps the built game, and
+most updates take only seconds. Coming from v0.14, it builds the game one more time.
 
 ## Report a bug
 
@@ -75,7 +79,7 @@ open source launcher and catalog of ports. This project is not in its catalog ye
 [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) by Tom Clay, built on the work of the
 [Xenia](https://xenia.jp) project. Turnip is part of [Mesa](https://mesa3d.org), built by Mr_Purple_666.
 [libadrenotools](https://github.com/bylaws/libadrenotools) by Billy Laws. The MetalGearSolidHDiOS project
-documented several of the game's problems. All licenses: `sdk/licenses` and `mgs2/android/assets/licenses.txt`.
+documented several of the game's problems. All licenses: `sdk/licenses` and `common/android/assets/licenses.txt`.
 
 The compiler in the app is the Clang of [Zig](https://ziglang.org), unchanged.
 
