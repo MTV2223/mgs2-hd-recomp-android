@@ -1,0 +1,23 @@
+# Metal Gear Solid 2. Addresses are for the disc revision that tools/check_disc.py calls MATCH.
+[project]
+name = "mgs2"
+sdk_version = "0.16.0"
+hook_sources = ["src"]
+game_root = "../input"
+
+[entrypoint]
+file_path = "../input/mgs2.xex"
+out_directory_path = "generated/mgs2"
+setjmp_address = 0x828897C0
+longjmp_address = 0x828894A0
+
+# Fiber switching is hand-written assembly, so the SDK's own version replaces it.
+[entrypoint.shim]
+ConvertThreadToFiber = 0x82162AB0
+ConvertFiberToThread = 0x82162B40
+CreateFiber = 0x82162B90
+DeleteFiber = 0x82162C70
+SwitchToFiber = 0x82162CD0
+
+[entrypoint.vector_math]
+vexptefp = "exact"
