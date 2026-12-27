@@ -9,13 +9,13 @@ body:
     id: kind
     attributes:
       label: What kind of problem is it?
-      options: [The game closes or freezes, Slow or uneven speed, Wrong picture, Wrong or missing sound, Controls, The app or its menus, Building the APK]
+      options: [The game closes or freezes, Slow or uneven speed, Wrong picture, Wrong or missing sound, Controls, The app or its menus, Building the game]
     validations: {required: true}
   - type: input
     id: device
     attributes:
       label: Device and app version
-      placeholder: Retroid Pocket 6, Android 13, v0.13
+      placeholder: Retroid Pocket 6, Android 13, v0.14
     validations: {required: true}
   - type: input
     id: place

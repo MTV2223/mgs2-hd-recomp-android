@@ -3,6 +3,9 @@
     package="@apk_package@" android:versionCode="@MGS2_VERSION_CODE@" android:versionName="@MGS2_VERSION@">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:label="@apk_label@"
@@ -23,6 +26,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name="com.mgshd.recomp.BuildService"
+            android:exported="false" />
         <!-- Its own process, so that every start is a fresh one. -->
         <activity
             android:name="com.mgshd.recomp.GameActivity"

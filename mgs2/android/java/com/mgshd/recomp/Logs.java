@@ -46,6 +46,10 @@ final class Logs {
       about.append("app: ").append(version(context)).append('\n');
       addExits(context, zip, about);
       add(zip, "about.txt", about.toString().getBytes(StandardCharsets.UTF_8));
+      File build = BuildService.log(context);
+      if (build.isFile()) {
+        add(zip, "build.log", Files.readAllBytes(build.toPath()));
+      }
       File[] boxes = new File(context.getFilesDir(), "blackbox").listFiles();
       if (boxes != null) {
         for (File box : boxes) {

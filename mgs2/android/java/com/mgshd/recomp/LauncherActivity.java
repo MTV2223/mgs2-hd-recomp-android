@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -28,7 +29,7 @@ public class LauncherActivity extends Activity {
     Drivers.addIncluded(this);
     getWindow().setDecorFitsSystemWindows(false);
     view = new LauncherView(this);
-    view.play.setOnClickListener(play -> startActivity(new Intent(this, GameActivity.class)));
+    view.play.setOnClickListener(play -> play());
     disc = view.addRow("Game disc", () -> pick(PICK_DISC, "*/*"));
     driver = view.addRow("Graphics driver", this::chooseDriver);
     fps = view.addRow("Frame rate counter", () -> toggle(Options.FPS, Options.fps(this)));
@@ -45,6 +46,35 @@ public class LauncherActivity extends Activity {
     setContentView(view);
     view.play.requestFocus();
     refresh();
+  }
+
+  /** Plays, or first builds the game from the disc. */
+  private void play() {
+    if (BuildService.STATE.building) {
+      new AlertDialog.Builder(this).setTitle("Stop building?")
+          .setMessage("The finished parts are kept, and the next build continues from there.")
+          .setPositiveButton("Keep building", null)
+          .setNegativeButton("Stop", (d, which) -> BuildService.cancel()).show();
+    } else if (BuildService.isReady(this)) {
+      startActivity(new Intent(this, GameActivity.class));
+    } else if (Options.of(this).getString(Options.DISC, "").isEmpty()) {
+      pick(PICK_DISC, "*/*");
+    } else {
+      startForegroundService(new Intent(this, BuildService.class));
+    }
+  }
+
+  @Override
+  protected void onStart() {
+    super.onStart();
+    BuildService.onChange = this::refresh;
+    refresh();
+  }
+
+  @Override
+  protected void onStop() {
+    BuildService.onChange = null;
+    super.onStop();
   }
 
   @Override
@@ -70,6 +100,35 @@ public class LauncherActivity extends Activity {
     fast.set(Options.fastGraphics(this) ? "On" : "Off, for troubleshooting");
     fps.set(Options.fps(this) ? "On" : "Off");
     record.set(Options.RECORD_NAMES[Options.record(this)]);
+    refreshPlay(uri.isEmpty());
+  }
+
+  private void refreshPlay(boolean noDisc) {
+    BuildService.State state = BuildService.STATE;
+    if (state.building) {
+      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    } else {
+      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    if (state.building) {
+      long passed = System.currentTimeMillis() - state.began;
+      String left = "";
+      if (state.done > 0.15f) {
+        long minutes = (long) Math.ceil(passed * (1 - state.done) / state.done / 60000);
+        left = ", about " + minutes + (minutes == 1 ? " minute left" : " minutes left");
+      }
+      view.setPlay("Building " + (int) (state.done * 100) + "%", state.step + left, state.done);
+    } else if (BuildService.isReady(this)) {
+      view.setPlay("Play", null, 1);
+    } else if (state.error != null) {
+      view.setPlay("Try again", state.error, 1);
+    } else if (noDisc) {
+      view.setPlay("Choose your disc",
+          "The game is made on this device from your own disc 1 image. This happens once.", 1);
+    } else {
+      view.setPlay("Build the game",
+          "Happens once and takes some minutes. Plug in the charger if the battery is low.", 1);
+    }
   }
 
   private static String label(Drivers.Driver driver) {
@@ -123,6 +182,7 @@ public class LauncherActivity extends Activity {
         getContentResolver().takePersistableUriPermission(
             uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         put(Options.DISC, uri.toString());
+        BuildService.STATE.error = null;
       } catch (SecurityException e) {
         toast("Android did not give lasting access to that file.");
       }

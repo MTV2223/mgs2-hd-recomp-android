@@ -4,7 +4,7 @@ Metal Gear Solid 2 from the Xbox 360 HD Collection, recompiled to run natively o
 emulator: the game's program is translated to ARM code ahead of time, with the
 [ReXGlue](https://github.com/rexglue/rexglue-sdk) recompiler. **Early test version.**
 
-**[Download the builder](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)** ·
+**[Download the app](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)** ·
 **[Report a bug](https://github.com/MTV2223/mgs2-hd-recomp-android/issues/new/choose)**
 
 | Game | Status |
@@ -13,9 +13,8 @@ emulator: the game's program is translated to ARM code ahead of time, with the
 | Metal Gear Solid 3: Snake Eater | Coming soon |
 | Metal Gear Solid: Peace Walker | Coming soon |
 
-This download has **no game files and no game code**. You build the app on your PC from your own disc.
-It is a fan project, not made or supported by Konami. Please do not ask for or share disc images or
-finished APKs.
+**The app has no game files and no game code.** It reads your own disc and builds the game on your device,
+once. It is a fan project, not made or supported by Konami. Please do not ask for or share disc images.
 
 ## What to expect
 
@@ -29,35 +28,23 @@ finished APKs.
 ## What you need
 
 - Your own dump of **MGS HD Collection disc 1** for Xbox 360, as an ISO. It must be the version with
-  title 4B4E0840, media 34C740C3, version 0.0.0.4. The builder checks this first.
-- A PC with Windows 10 or 11, or Ubuntu 24.04. 8 GB of memory and 8 GB of free space.
+  title 4B4E0840, media 34C740C3, version 0.0.0.4. The app checks this first.
+- About 1.2 GB of free space on the device while the game is built, besides the ISO.
 
-## Build it
+## Install and play
 
-**Windows**
+1. Download `MGS2-HD-Recomp-App-v0.14.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
+   and install it.
+2. Copy your ISO to the device. Open the app and tap **Choose your disc**.
+3. Tap **Build the game** and wait until it says **Play**. This happens once. It keeps all cores busy for some
+   minutes, so the device gets warm.
+4. In the game, **Back** opens the pause menu, with Quit.
 
-1. Open PowerShell and run `wsl --install -d Ubuntu-24.04`. Restart if it asks, open Ubuntu 24.04 once
-   from the Start menu and choose a user name and password.
-2. Unzip this download to a normal folder.
-3. Drag your disc 1 ISO onto `Build on Windows.bat`.
+Keep the ISO on the device, the game reads its data from there. To save space,
+`python tools/trim_disc.py mgs2 disc1.iso "MGS2 only.iso"` makes a copy of about 3.7 GB on your PC that has only
+MGS2. The original is not changed. Keep it.
 
-**Ubuntu 24.04**
-
-    bash build.sh "/path/to/disc1.iso"
-
-The first time it asks for your Linux password to install tools, and to accept Google's license for the
-Android build tools. Then it takes from 10 minutes to an hour. The APK appears in this folder.
-
-## Play
-
-1. Copy the APK and your ISO to the device. Keep both to yourself. Install the APK.
-2. Open the app, choose **Game disc** and pick the ISO. Press **Play**.
-3. **Back** opens the pause menu, with Quit.
-
-To save space, `python tools/trim_disc.py mgs2 disc1.iso "MGS2 only.iso"` makes a copy of about 3.7 GB
-that has only MGS2. The original is not changed. Keep it.
-
-**Updating:** build the new version on the same PC and install it over the old one. That keeps your saves.
+**Updating:** install the new version over the old one. Your saves stay. It builds the game again once.
 
 ## Report a bug
 
@@ -89,6 +76,14 @@ open source launcher and catalog of ports. This project is not in its catalog ye
 [Xenia](https://xenia.jp) project. Turnip is part of [Mesa](https://mesa3d.org), built by Mr_Purple_666.
 [libadrenotools](https://github.com/bylaws/libadrenotools) by Billy Laws. The MetalGearSolidHDiOS project
 documented several of the game's problems. All licenses: `sdk/licenses` and `mgs2/android/assets/licenses.txt`.
+
+The compiler in the app is the Clang of [Zig](https://ziglang.org), unchanged.
+
+## Build it yourself
+
+You do not need this to play. `build.sh "/path/to/disc1.iso"` on Ubuntu 24.04, or your ISO dropped on
+`Build on Windows.bat` with WSL (`wsl --install -d Ubuntu-24.04`), builds an APK with the game already in it. Keep
+that APK to yourself, it contains the game's code. `tools/app/` has the scripts that pack the public app.
 
 `sdk/` is ReXGlue 0.16.0 compiled for Android with the changes in `patches/`. To compile it yourself, apply
 them to the v0.16.0 source, the sdl3 one in `thirdparty/sdl3`.

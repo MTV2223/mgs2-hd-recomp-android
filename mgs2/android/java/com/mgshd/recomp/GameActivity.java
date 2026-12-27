@@ -110,6 +110,24 @@ public class GameActivity extends ReXActivity {
     }
   }
 
+  /** The game's library is in the app, or in private storage if it was built on this device. */
+  @Override
+  public void loadLibraries() {
+    if (BuildService.isIncluded(this)) {
+      super.loadLibraries();
+      return;
+    }
+    System.load(BuildService.library(this).getPath());
+    System.loadLibrary("SDL3");
+    System.loadLibrary("rexbase");
+  }
+
+  @Override
+  protected String getMainSharedObject() {
+    return BuildService.isIncluded(this) ? super.getMainSharedObject()
+                                         : BuildService.library(this).getPath();
+  }
+
   private PauseView menu;
   private boolean inBackground, showFps;
 

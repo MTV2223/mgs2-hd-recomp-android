@@ -1,7 +1,10 @@
 package com.mgshd.recomp;
 
 import android.content.Context;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.view.Gravity;
@@ -30,6 +33,9 @@ public final class LauncherView extends FrameLayout {
 
   private final LinearLayout actions;
   final TextView play, version;
+  private final TextView note;
+  private ClipDrawable progress;
+  private boolean progressShown;
 
   public LauncherView(Context context) {
     this(context, null);
@@ -86,6 +92,29 @@ public final class LauncherView extends FrameLayout {
     LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, Look.dp(getContext(), 58));
     size.bottomMargin = Look.dp(getContext(), 10);
     actions.addView(play, size);
+    note = Look.text(getContext(), "", 14, Look.MIST, 400);
+    note.setPadding(Look.dp(getContext(), 18), 0, Look.dp(getContext(), 18), Look.dp(getContext(), 10));
+    note.setVisibility(GONE);
+    actions.addView(note);
+  }
+
+  /** Sets the main button, a line under it or null, and how much of the button is filled. */
+  void setPlay(String label, String text, float filled) {
+    play.setText(label);
+    note.setText(text);
+    note.setVisibility(text == null ? GONE : VISIBLE);
+    boolean partly = filled < 1;
+    play.setTextColor(partly ? Look.FOAM : Look.ABYSS);
+    if (partly != progressShown) {
+      progressShown = partly;
+      progress = new ClipDrawable(Look.shape(Look.STEEL, 0, 0), Gravity.START, ClipDrawable.HORIZONTAL);
+      play.setBackground(partly
+          ? new LayerDrawable(new Drawable[] {Look.shape(Look.HULL, Look.SIGNAL, 2), progress})
+          : Look.states(Look.shape(Look.SIGNAL, 0, 0), Look.shape(Look.FOAM, 0, 0)));
+    }
+    if (partly) {
+      progress.setLevel(Math.round(filled * 10000));
+    }
   }
 
   /** Adds a line with a name and a value. */

@@ -7,6 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(rexglue 0.16.0 REQUIRED CONFIG)
 rexglue_project(mgs2 OUTPUT_DIR generated/mgs2)
+# Nothing calls it, and its 50000 calls in one function take a compiler 10 to 20 minutes.
+set_source_files_properties(generated/mgs2/mgs2_register.cpp PROPERTIES HEADER_FILE_ONLY ON)
 
 # OBJECT and never STATIC: an archive would silently drop the hooks.
 add_library(mgs2_common OBJECT src/mgs2_hooks.cpp src/perf.cpp src/pause.cpp src/blackbox.cpp)
@@ -30,8 +32,8 @@ if (ANDROID)
   target_link_libraries(mgs2 PRIVATE adrenotools)
 
   # Needs patches/rexglue-0.16.0-android-drivers-and-launcher.patch in the SDK.
-  set(MGS2_VERSION 0.13)
-  set(MGS2_VERSION_CODE 13)
+  set(MGS2_VERSION 0.14)
+  set(MGS2_VERSION_CODE 14)
   file(GLOB REXGLUE_ANDROID_JAVA_SOURCES CONFIGURE_DEPENDS
        "${CMAKE_CURRENT_SOURCE_DIR}/android/java/com/mgshd/recomp/*.java")
   set(REXGLUE_ANDROID_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/android/res")
