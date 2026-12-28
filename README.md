@@ -11,7 +11,7 @@ emulator: the game's program is translated to ARM code ahead of time, with the
 | --- | --- |
 | Metal Gear Solid 2: Sons of Liberty | Early test version, here |
 | [Metal Gear Solid 3: Snake Eater](https://github.com/MTV2223/mgs3-hd-recomp-android) | Early test version |
-| Metal Gear Solid: Peace Walker | Coming soon |
+| [Metal Gear Solid: Peace Walker](https://github.com/MTV2223/mgspw-hd-recomp-android) | Early test version |
 
 **The app has no game files and no game code.** It reads your own disc and builds the game on your device,
 once. It is a fan project, not made or supported by Konami. Please do not ask for or share disc images.
@@ -63,12 +63,6 @@ If the game looks wrong, also try with **Fast graphics** off and tell us whether
 
 - Short dips below 60 FPS in the busiest scenes. The game slows down with the frame rate.
 - 720p only for now.
-
-## Coming soon
-
-**Peace Walker** from disc 2 is next. There is no date yet.
-[Snake Eater](https://github.com/MTV2223/mgs3-hd-recomp-android) is out as an early test version. It shares its graphics
-code with MGS2, so every bug you report here helps it too.
 
 ## More native ports
 
