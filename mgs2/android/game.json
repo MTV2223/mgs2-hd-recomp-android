@@ -1,6 +1,27 @@
 {
-  "id": "mgs2", "title": "MGS2", "gyro": true,
+  "id": "mgs2", "title": "MGS2", "gyro": true, "stealth_pad": true,
   "disc": "Supported: MGS HD Collection disc 1, title 4B4E0840, media 34C740C3, version 0.0.0.4.",
+  "trim": {"needed": ["default.xex", "mgs2", "mgs2.xex"], "neighbor": "MGS3"},
+  "news": [
+    {"version": "0.18", "changes": [
+      "Free up space: trims your disc image from 8.7 GB to about 3.7 GB",
+      "D-pad stealth walk: turn it on in the Back menu, and the D-pad walks quietly",
+      "Newer graphics code with less work for the GPU in busy scenes",
+      "Touch controls: an Xbox gamepad on the screen, here and in the Back menu",
+      "What's new, and links to the other games, on this screen"
+    ]},
+    {"version": "0.17", "changes": [
+      "Gyro aiming in first person, with sensitivity, in the Back menu",
+      "Updates keep the built game and take only seconds"
+    ]},
+    {"version": "0.14", "changes": [
+      "The app builds the game on your device, no PC needed",
+      "The game uses the whole screen, without black bars"
+    ]},
+    {"version": "0.13", "changes": [
+      "First public test version"
+    ]}
+  ],
   "programs": [
     {"name": "mgs2", "file": "mgs2.xex", "sha256": "f0c87b56e5699a9a23fa69011afc0d1705735daa546c2f956e47f4163292aaec"}
   ],

@@ -16,6 +16,7 @@
 
 #include "generated/mgs2/mgs2_funcs.h"
 #include "gyro.h"
+#include "pad.h"
 #include "pause.h"
 
 using namespace std::chrono_literals;
@@ -283,5 +284,23 @@ REX_HOOK_RAW(sub_827061B0) {
     const int low = least < 0 ? std::min(away, least) : -4096;
     const int high = most > 0 ? std::max(away, most) : 4096;
     set(address, middle + std::clamp(away + yaw, low, high));
+  }
+}
+
+// The player's step in a frame. It runs in play, and not in the pause screen or the codec.
+REX_EXTERN(__imp__sub_8271A2E0);
+REX_HOOK_RAW(sub_8271A2E0) {
+  pad::InPlay();
+  __imp__sub_8271A2E0(ctx, base);
+}
+
+// XInputGetState. For the D-pad as a stealth walk: Snake walks from a tilt of 14000 and runs from
+// 25000. The D-pad chooses with LT (items) and RT (weapons), and aims with RB (first person).
+REX_EXTERN(__imp__sub_82975140);
+REX_HOOK_RAW(sub_82975140) {
+  const u32 user = ctx.r3.u32, state = ctx.r4.u32;
+  __imp__sub_82975140(ctx, base);
+  if (user == 0 && ctx.r3.u32 == 0) {
+    pad::Apply(base + state, 21500, 0x200, true, true);
   }
 }
