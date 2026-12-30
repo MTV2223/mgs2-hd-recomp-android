@@ -12,17 +12,18 @@ emulator: the game's program is translated to ARM code ahead of time, with the
 | Metal Gear Solid 2: Sons of Liberty | Early test version, here |
 | [Metal Gear Solid 3: Snake Eater](https://github.com/MTV2223/mgs3-hd-recomp-android) | Early test version |
 | [Metal Gear Solid: Peace Walker](https://github.com/MTV2223/mgspw-hd-recomp-android) | Early test version |
+| [Metal Gear Solid V: Ground Zeroes](https://github.com/MTV2223/mgsgz-recomp-android) | Early test version |
 
 **The app has no game files and no game code.** It reads your own disc and builds the game on your device,
 once. It is a fan project, not made or supported by Konami. Please do not ask for or share disc images.
 
 ## What to expect
 
-- Tested on one device so far: Retroid Pocket 6 (Snapdragon 8 Gen 2), 60 FPS at 720p in most of the
-  Tanker chapter's first areas, with short dips in the busiest scenes. The rest of the game is not
-  tested yet. That is where you come in.
-- Needs Android 13 or newer, 64 bit. Snapdragon with an Adreno 6xx or 7xx GPU is recommended, because
-  the app includes the Turnip driver by Mr_Purple_666 for it. Other GPUs are untested.
+- Tested on one device so far: Retroid Pocket 6 (Snapdragon 8 Gen 2), 60 FPS at 1080p in the first areas
+  of the Plant chapter. The Tanker's rain and its heaviest cutscenes dip at 1080p, and the rain holds 60 at 900p.
+  The rest of the game is not tested yet. That is where you come in.
+- Needs Android 11 or newer, 64 bit. Android 11 and 12 are new and untested, so please tell us
+  how it goes. Snapdragon with an Adreno 6xx or 7xx GPU is recommended, because the app includes the Turnip driver by Mr_Purple_666 for it. Other GPUs are untested.
 - Best with a gamepad, built in or connected. Without one, touch controls show on the screen.
 
 ## What you need
@@ -33,7 +34,7 @@ once. It is a fan project, not made or supported by Konami. Please do not ask fo
 
 ## Install and play
 
-1. Download `MGS2-HD-Recomp-App-v0.18.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
+1. Download `MGS2-HD-Recomp-App-v0.21.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
    and install it.
 2. Copy your ISO to the device. Open the app and tap **Choose your disc**.
 3. Tap **Build the game** and wait until it says **Play**. This happens once. It keeps all cores busy for some
@@ -51,6 +52,18 @@ a copy in each app before you delete the full image. On a PC,
 **Touch controls:** an Xbox gamepad on the screen. It shows by itself when no gamepad is connected. Set it to **Always**
 or **Off** on the start screen or in the quick menu. The left stick starts where your thumb lands on the left half, the
 right stick on the right half. **MENU** opens the quick menu. Touch controls work together with gyro aiming.
+
+**Graphics:** choose the resolution on the start screen, and 60 or 30 FPS there or in the quick menu.
+
+| Setting | Good for |
+| --- | --- |
+| 1080p | Snapdragon 8 Gen 2 and faster |
+| 900p | the same devices, for the heaviest scenes |
+| 720p, or 720p sharpened to 1080p | most devices |
+| 540p, sharpened to 720p | slower devices |
+
+30 FPS is not slow motion: the game keeps its full speed and only every second picture is drawn. That is about half
+the work for the graphics chip, so it helps slower devices and saves battery.
 
 **Gyro aiming:** press **Back** in the game and turn on **Gyro aiming**. Move the device to aim in first person, also
 together with the stick. **Gyro sensitivity** goes from 50% to 300%. It is off at first.
@@ -73,8 +86,7 @@ If the game looks wrong, also try with **Fast graphics** off and tell us whether
 
 ## Known problems
 
-- Short dips below 60 FPS in the busiest scenes. The game slows down with the frame rate.
-- 720p only for now.
+- At 1080p, the Tanker's rain and some cutscenes run below 60 FPS on a Snapdragon 8 Gen 2. Try 900p there. The game slows down with the frame rate.
 
 ## More native ports
 
