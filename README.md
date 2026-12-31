@@ -34,7 +34,7 @@ once. It is a fan project, not made or supported by Konami. Please do not ask fo
 
 ## Install and play
 
-1. Download `MGS2-HD-Recomp-App-v0.21.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
+1. Download `MGS2-HD-Recomp-App-v0.25.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
    and install it.
 2. Copy your ISO to the device. Open the app and tap **Choose your disc**.
 3. Tap **Build the game** and wait until it says **Play**. This happens once. It keeps all cores busy for some
@@ -71,6 +71,14 @@ together with the stick. **Gyro sensitivity** goes from 50% to 300%. It is off a
 **D-pad stealth walk:** also in the quick menu, off at first. The D-pad then walks slowly and quietly, as in MGS3,
 instead of running. It keeps its own functions in menus and the codec, with LT or RT held to choose items and weapons,
 and with RB held to aim in first person.
+
+**Game art:** the picture on the start screen is on your own disc, in the digital manual. The app reads it when you choose
+the disc. A trimmed disc image does not have it: choose your full disc image once, then you can go back to the trimmed one.
+
+**Home screen icon** puts an icon with that picture on your home screen. The app itself has no pictures of the game. If you
+do not want the first icon there any more, hold it and choose Remove. Do not choose Uninstall, which deletes the game.
+
+**Skip intro logos:** on the start screen, off at first. The game goes straight to the opening movie. Start skips that too.
 
 **Updating:** install the new version over the old one. Your saves stay. From v0.16 on, the app keeps the built game, and
 most updates take only seconds. Coming from v0.14, it builds the game one more time.
@@ -109,4 +117,4 @@ You do not need this to play. `build.sh "/path/to/disc1.iso"` on Ubuntu 24.04, o
 that APK to yourself, it contains the game's code. `tools/app/` has the scripts that pack the public app.
 
 `sdk/` is ReXGlue 0.16.0 compiled for Android with the changes in `patches/`. To compile it yourself, apply
-them to the v0.16.0 source, the sdl3 one in `thirdparty/sdl3`.
+them to the v0.16.0 source, the sdl3 one in `thirdparty/sdl3`. The xma one is already in the large one.

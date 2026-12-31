@@ -22,6 +22,18 @@
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 
+// Which of the three logos to show now, and for how long it has been there. 0 once the last one is
+// over: the game then frees them and goes on.
+REX_EXTERN(__imp__sub_823990F8);
+REX_HOOK_RAW(sub_823990F8) {
+  static const bool skip = std::getenv("SKIP_LOGOS") != nullptr;
+  if (skip) {
+    ctx.r3.u64 = 0;
+    return;
+  }
+  __imp__sub_823990F8(ctx, base);
+}
+
 // Direct3D polls this check until the GPU catches up (nonzero: keep waiting). On the console the
 // loop pauses the CPU; recompiled, it would burn a whole core. Yield briefly, then sleep.
 REX_EXTERN(__imp__sub_8214A488);
