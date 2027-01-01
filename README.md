@@ -34,7 +34,7 @@ once. It is a fan project, not made or supported by Konami. Please do not ask fo
 
 ## Install and play
 
-1. Download `MGS2-HD-Recomp-App-v0.25.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
+1. Download `MGS2-HD-Recomp-App-v0.26.apk` from the [releases](https://github.com/MTV2223/mgs2-hd-recomp-android/releases)
    and install it.
 2. Copy your ISO to the device. Open the app and tap **Choose your disc**.
 3. Tap **Build the game** and wait until it says **Play**. This happens once. It keeps all cores busy for some
@@ -71,6 +71,11 @@ together with the stick. **Gyro sensitivity** goes from 50% to 300%. It is off a
 **D-pad stealth walk:** also in the quick menu, off at first. The D-pad then walks slowly and quietly, as in MGS3,
 instead of running. It keeps its own functions in menus and the codec, with LT or RT held to choose items and weapons,
 and with RB held to aim in first person.
+
+**News:** the start screen shows messages for all apps of this collection, from
+[this file](https://github.com/MTV2223/mgspw-hd-recomp-android/blob/main/live/messages.txt), and tells you when a new
+version is out. For that, the app reads GitHub when you open it. It sends no data about you, but GitHub sees your internet
+address, as with any page.
 
 **Game art:** the picture on the start screen is on your own disc, in the digital manual. The app reads it when you choose
 the disc. A trimmed disc image does not have it: choose your full disc image once, then you can go back to the trimmed one.
